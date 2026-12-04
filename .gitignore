@@ -1,0 +1,12 @@
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/assets/
+/assets/*
+!/assets/posters/
+!/assets/videos/
+/assets/posters/*
+!/assets/posters/0[1-9].jpg
+/assets/videos/*
+!/assets/videos/0[1-9].mp4
