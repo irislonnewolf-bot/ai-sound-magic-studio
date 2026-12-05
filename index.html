@@ -1117,18 +1117,16 @@ function getSfxMeta(sfxId) {
 
 function getSlotTimelineDur(item) {
   const clip = getClipById(item.clipId);
-  let maxEnd = Math.max(clip?.duration || CONFIG.DEFAULT_CLIP_DUR, 5);
-  (item.recs || []).forEach(r => { maxEnd = Math.max(maxEnd, (r.offset || 0) + (r.dur || 1)); });
-  (item.ais  || []).forEach(a => { maxEnd = Math.max(maxEnd, (a.offset || 0) + (a.dur || 1)); });
-  (item.sfxs || []).forEach(s => { maxEnd = Math.max(maxEnd, (s.offset || 0) + (getSfxMeta(s.sfxId).dur || 1)); });
-  return Math.min(12, Math.round(maxEnd * 10) / 10);
+  const videoDur = clip?.duration || CONFIG.DEFAULT_CLIP_DUR;
+  return Math.max(1, Math.round(videoDur * 10) / 10);
 }
 
 function computeSmartOffset(existingList, totalSec, newDur, fallbackStart = 0) {
-  if (!existingList || existingList.length === 0) return fallbackStart;
+  const dur = Math.min(newDur || 0.8, totalSec);
+  const maxAllowed = Math.max(0, Math.round((totalSec - dur) * 10) / 10);
+  if (!existingList || existingList.length === 0) return Math.min(fallbackStart, maxAllowed);
   let maxEnd = 0;
   existingList.forEach(c => { maxEnd = Math.max(maxEnd, (c.offset || 0) + (c.dur || 1.2)); });
-  const maxAllowed = Math.max(0, totalSec - Math.min(newDur || 1, 0.8));
   const candidate = Math.round((maxEnd + 0.2) * 10) / 10;
   return Math.max(0, Math.min(maxAllowed, candidate));
 }
@@ -1270,7 +1268,7 @@ function attachDragToAudioClip(clipEl, laneEl, clipObj, totalSec, clipDurSec) {
     const laneRect = laneEl.getBoundingClientRect();
     const startX = e.clientX;
     const origOffset = clipObj.offset || 0;
-    const maxOffset = Math.max(0, totalSec - Math.min(clipDurSec || 1, 0.7));
+    const maxOffset = Math.max(0, Math.round((totalSec - Math.min(clipDurSec || 0.5, totalSec)) * 10) / 10);
     const tip = clipEl.querySelector('.drag-tooltip');
 
     const onMove = (ev) => {
@@ -2010,9 +2008,12 @@ async function predecodeItemAudios(item) {
   await Promise.all(tasks);
 }
 
-async function scheduleAudioAtOffset(url, offsetSec) {
+async function scheduleAudioAtOffset(url, offsetSec, maxEndSec = null) {
   if (!url || activePlaybackHandles.cancelled) return;
-  const delayMs = Math.max(0, (offsetSec || 0) * 1000);
+  const safeOffset = Math.max(0, offsetSec || 0);
+  if (maxEndSec !== null && safeOffset >= maxEndSec) return;
+  const maxPlayDur = maxEndSec !== null ? Math.max(0.05, maxEndSec - safeOffset) : null;
+  const delayMs = safeOffset * 1000;
   const buf = await getDecodedBuffer(url);
   if (activePlaybackHandles.cancelled) return;
 
@@ -2022,7 +2023,8 @@ async function scheduleAudioAtOffset(url, offsetSec) {
     src.buffer = buf;
     src.connect(ctx.destination);
     activePlaybackHandles.sources.push(src);
-    src.start(ctx.currentTime + Math.max(0, offsetSec || 0));
+    if (maxPlayDur !== null) src.start(ctx.currentTime + safeOffset, 0, maxPlayDur);
+    else src.start(ctx.currentTime + safeOffset);
     return;
   }
 
@@ -2031,6 +2033,10 @@ async function scheduleAudioAtOffset(url, offsetSec) {
     const a = new Audio(url);
     activePlaybackHandles.audios.push(a);
     a.play().catch(() => {});
+    if (maxPlayDur !== null) {
+      const stopTid = setTimeout(() => { try { a.pause(); a.currentTime = 0; } catch (_) {} }, maxPlayDur * 1000);
+      activePlaybackHandles.timers.push(stopTid);
+    }
   }, delayMs);
   activePlaybackHandles.timers.push(tid);
 }
@@ -2076,13 +2082,14 @@ async function playOneStoryboardClip(item, videoEl, fbEls, onProgress) {
   }
   if (activePlaybackHandles.cancelled) return;
 
-  item.recs.forEach(r => { if (r.url) scheduleAudioAtOffset(r.url, r.offset || 0); });
-  item.ais.forEach(a =>  { if (a.url) scheduleAudioAtOffset(a.url, a.offset || 0); });
+  item.recs.forEach(r => { if (r.url) scheduleAudioAtOffset(r.url, r.offset || 0, totalSec); });
+  item.ais.forEach(a =>  { if (a.url) scheduleAudioAtOffset(a.url, a.offset || 0, totalSec); });
   item.sfxs.forEach(s => {
-    const sfxMs = Math.max(0, (typeof s.offset === 'number' ? s.offset : 0.2) * 1000);
+    const sfxSec = Math.max(0, typeof s.offset === 'number' ? s.offset : 0.2);
+    if (sfxSec >= totalSec) return;
     activePlaybackHandles.timers.push(setTimeout(() => {
       if (!activePlaybackHandles.cancelled) playSfx(s.sfxId);
-    }, sfxMs));
+    }, sfxSec * 1000));
   });
 
   return new Promise(resolve => {
