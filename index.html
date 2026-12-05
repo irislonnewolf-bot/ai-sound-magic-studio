@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>AI声音魔法局 · 小小声音导演工作室</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0EA5E9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AI声音魔法局" />
   <style>
     :root {
       --bg-cream: #F4F9FF;
@@ -137,6 +142,25 @@
       box-shadow: 0 3px 10px rgba(255, 90, 95, 0.3);
     }
     .btn-premiere:active { transform: scale(0.97); }
+    .btn-teacher-gear {
+      position: relative; overflow: hidden;
+      width: 32px; height: 32px; border-radius: 9px;
+      border: 1px solid #E2E8F0; background: #F8FAFC; color: #94A3B8;
+      font-size: 14px; cursor: pointer; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0.65; touch-action: none;
+      transition: opacity .15s, border-color .15s, color .15s;
+    }
+    .btn-teacher-gear:hover { opacity: 1; border-color: #CBD5E1; color: #64748B; }
+    .btn-teacher-gear::after {
+      content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 0%;
+      background: rgba(14, 165, 233, 0.25); pointer-events: none;
+      transition: height 0s linear;
+    }
+    .btn-teacher-gear.holding { opacity: 1; border-color: var(--sky); color: var(--sky); }
+    .btn-teacher-gear.holding::after {
+      height: 100%; transition: height 1.5s linear;
+    }
 
     /* ================= Middle 3-Zone Workspace ================= */
     .workspace { display: grid; grid-template-columns: 272px 1fr 300px; gap: 10px; min-height: 0; overflow: hidden; }
@@ -476,7 +500,7 @@
       <div class="brand-icon">🎬</div>
       <div>
         <div class="brand-title">AI声音魔法局</div>
-        <div class="brand-sub">小小声音导演工作室 <span class="save-badge" id="saveBadge">💾 已自动保存</span></div>
+        <div class="brand-sub">小小声音导演工作室 <span class="save-badge" id="saveBadge">⏳ 检测离线缓存...</span></div>
       </div>
     </div>
 
@@ -519,6 +543,7 @@
         <span class="m-pill" id="pillBgm">🎵 配乐</span>
       </div>
       <button class="btn-premiere" id="btnOpenPremiere">🍿 影院首映</button>
+      <button class="btn-teacher-gear" id="btnTeacherGear" type="button" title="教师维护：长按 1.5 秒打开" aria-label="教师维护（长按 1.5 秒）">⚙️</button>
     </div>
   </header>
 
@@ -681,6 +706,10 @@
           <span>预置 9 个分镜视频就绪状态</span>
           <span id="chkVideos">检测中...</span>
         </div>
+        <div class="check-row">
+          <span>平板离线缓存（断网可用）</span>
+          <span id="chkOffline">检测中...</span>
+        </div>
         <div style="display:flex;gap:8px;margin-top:10px;">
           <button class="btn-big btn-import" id="btnTestMic" style="min-height:36px;font-size:12px;">🎤 测试麦克风 (3秒)</button>
           <button class="btn-big" id="btnTestSpeaker" style="min-height:36px;font-size:12px;background:var(--mint);color:#FFF;">🔊 测试扬声器</button>
@@ -700,8 +729,9 @@
         <p style="margin-bottom:0;">
           视频：<code>./assets/videos/01.mp4</code> ~ <code>09.mp4</code><br/>
           封面：<code>./assets/posters/01.jpg</code> ~ <code>09.jpg</code><br/>
-          配乐（6 种）：网页内置合成音乐<br/>
-          音效（8 个）和应急备用提示音由网页内置合成
+          配乐（6 首）：<code>./assets/bgm/*.mp3</code>（缺失时自动降级合成音）<br/>
+          音效（8 个）：<code>./assets/sfx/*.mp3</code>（缺失时自动降级合成音）<br/>
+          备用台词（3 条）：<code>./assets/voices/bv_*.mp3</code>（缺失时自动降级提示音）
         </p>
       </div>
     </div>
@@ -738,27 +768,27 @@ const CONFIG = {
     { id: 'clip_9', num: '09', src: './assets/videos/09.mp4', poster: './assets/posters/09.jpg', duration: 5 }
   ],
   BUILTIN_BGM: {
-    happy:   { label: '欢快冒险', emoji: '🎵', desc: '轻快活泼、开心出发', src: '' },
-    mystery: { label: '神秘悬疑', emoji: '🔮', desc: '悄悄探索、悬念拉满', src: '' },
-    warm:    { label: '温暖治愈', emoji: '💖', desc: '温馨柔和、温柔陪伴', src: '' },
-    funny:   { label: '搞笑滑稽', emoji: '😂', desc: '俏皮逗趣、喜剧节奏', src: '' },
-    tense:   { label: '紧张追逐', emoji: '⚡', desc: '心跳加速、惊险反转', src: '' },
-    magic:   { label: '梦幻魔法', emoji: '✨', desc: '奇幻闪烁、魔法降临', src: '' }
+    happy:   { label: '欢快冒险', emoji: '🎵', desc: '轻快活泼、开心出发', src: './assets/bgm/happy.mp3' },
+    mystery: { label: '神秘悬疑', emoji: '🔮', desc: '悄悄探索、悬念拉满', src: './assets/bgm/mystery.mp3' },
+    warm:    { label: '温暖治愈', emoji: '💖', desc: '温馨柔和、温柔陪伴', src: './assets/bgm/warm.mp3' },
+    funny:   { label: '搞笑滑稽', emoji: '😂', desc: '俏皮逗趣、喜剧节奏', src: './assets/bgm/funny.mp3' },
+    tense:   { label: '紧张追逐', emoji: '⚡', desc: '心跳加速、惊险反转', src: './assets/bgm/tense.mp3' },
+    magic:   { label: '梦幻魔法', emoji: '✨', desc: '奇幻闪烁、魔法降临', src: './assets/bgm/magic.mp3' }
   },
   PRESET_SFX: [
-    { id: 'rain',    name: '下雨', emoji: '🌧️', src: '',    dur: 1.4 },
-    { id: 'step',    name: '脚步', emoji: '👣', src: '',    dur: 1.0 },
-    { id: 'crack',   name: '破壳', emoji: '🥚', src: '',   dur: 0.9 },
-    { id: 'thunder', name: '打雷', emoji: '⚡', src: '', dur: 1.3 },
-    { id: 'magic',   name: '魔法', emoji: '✨', src: '',   dur: 1.2 },
-    { id: 'cheer',   name: '欢呼', emoji: '🎉', src: '',   dur: 1.2 },
-    { id: 'boing',   name: '滑稽', emoji: '😂', src: '',   dur: 0.8 },
-    { id: 'wind',    name: '风声', emoji: '💨', src: '',    dur: 1.4 }
+    { id: 'rain',    name: '下雨', emoji: '🌧️', src: './assets/sfx/rain.mp3',    dur: 1.4 },
+    { id: 'step',    name: '脚步', emoji: '👣', src: './assets/sfx/step.mp3',    dur: 1.0 },
+    { id: 'crack',   name: '破壳', emoji: '🥚', src: './assets/sfx/crack.mp3',   dur: 0.9 },
+    { id: 'thunder', name: '打雷', emoji: '⚡', src: './assets/sfx/thunder.mp3', dur: 1.3 },
+    { id: 'magic',   name: '魔法', emoji: '✨', src: './assets/sfx/magic.mp3',   dur: 1.2 },
+    { id: 'cheer',   name: '欢呼', emoji: '🎉', src: './assets/sfx/cheer.mp3',   dur: 1.2 },
+    { id: 'boing',   name: '滑稽', emoji: '😂', src: './assets/sfx/boing.mp3',   dur: 0.8 },
+    { id: 'wind',    name: '风声', emoji: '💨', src: './assets/sfx/wind.mp3',    dur: 1.4 }
   ],
   BACKUP_VOICES: [
-    { id: 'bv_happy',   name: '开心台词(备用)', src: '',   notes: [523, 659, 784, 1046] },
-    { id: 'bv_mystery', name: '神秘台词(备用)', src: '', notes: [311, 293, 349, 277] },
-    { id: 'bv_warm',    name: '温馨台词(备用)', src: '',    notes: [392, 494, 587, 659] }
+    { id: 'bv_happy',   name: '开心台词(备用)', src: './assets/voices/bv_happy.mp3',   notes: [523, 659, 784, 1046] },
+    { id: 'bv_mystery', name: '神秘台词(备用)', src: './assets/voices/bv_mystery.mp3', notes: [311, 293, 349, 277] },
+    { id: 'bv_warm',    name: '温馨台词(备用)', src: './assets/voices/bv_warm.mp3',    notes: [392, 494, 587, 659] }
   ]
 };
 
@@ -817,13 +847,22 @@ async function dbDelete(storeName, key) {
   } catch (e) {}
 }
 
+async function dbClearAll() {
+  try {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(['meta', 'blobs'], 'readwrite');
+      tx.objectStore('meta').clear();
+      tx.objectStore('blobs').clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch (e) {}
+}
+
 let saveIndicatorTimer = null;
-function flashSaveBadge(text = '💾 已保存') {
-  const el = document.getElementById('saveBadge');
-  if (!el) return;
-  el.textContent = text;
-  clearTimeout(saveIndicatorTimer);
-  saveIndicatorTimer = setTimeout(() => { el.textContent = '💾 已自动保存'; }, 1200);
+function flashSaveBadge() {
+  // 顶部状态徽章已改为显示平板离线缓存状态，避免被保存提示覆盖
 }
 
 async function saveProjectMeta() {
@@ -859,7 +898,8 @@ const state = {
   isCountdown: false,
   isRecording: false,
   isScreening: false,
-  backupPanelOpen: false
+  backupPanelOpen: false,
+  offlineReady: false
 };
 
 /* ================= 4. Web Audio & 6-Mood Synth Fallback Engine ================= */
@@ -2291,6 +2331,17 @@ function updateTeacherHealthView() {
   chkVideos.innerHTML = readyCount === 9
     ? '<span class="status-ok">✅ 9 / 9 全部就绪</span>'
     : `<span class="status-warn">⚠️ 已检测到 ${readyCount} / 9（缺失用占位）</span>`;
+
+  const chkOffline = document.getElementById('chkOffline');
+  if (chkOffline) {
+    if (!('serviceWorker' in navigator)) {
+      chkOffline.innerHTML = '<span class="status-warn">⚠️ 当前浏览器不支持离线缓存</span>';
+    } else if (state.offlineReady) {
+      chkOffline.innerHTML = '<span class="status-ok">✅ 已缓存，断网可用</span>';
+    } else {
+      chkOffline.innerHTML = '<span class="status-warn">⏳ 缓存中（需联网打开一次）</span>';
+    }
+  }
 }
 
 function openTeacherDrawer() {
@@ -2309,6 +2360,35 @@ document.getElementById('brandLogo').onclick = () => {
   logoClicks++; clearTimeout(logoTimer); logoTimer = setTimeout(() => logoClicks = 0, 650);
   if (logoClicks >= 3) { logoClicks = 0; openTeacherDrawer(); }
 };
+
+/* 方案 B：顶部角落浅灰微型齿轮图标，长按 1.5 秒打开教师维护抽屉（防低龄学生误触） */
+(function initTeacherGearHold() {
+  const gearBtn = document.getElementById('btnTeacherGear');
+  if (!gearBtn) return;
+  let holdTimer = null;
+
+  const cancelHold = () => {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    gearBtn.classList.remove('holding');
+  };
+
+  gearBtn.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    cancelHold();
+    void gearBtn.offsetWidth;
+    gearBtn.classList.add('holding');
+    holdTimer = setTimeout(() => {
+      cancelHold();
+      openTeacherDrawer();
+    }, 1500);
+  });
+
+  gearBtn.addEventListener('pointerup', cancelHold);
+  gearBtn.addEventListener('pointerleave', cancelHold);
+  gearBtn.addEventListener('pointercancel', cancelHold);
+  gearBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
 
 document.getElementById('btnTestSpeaker').onclick = () => {
   ensureAudioContext();
@@ -2374,45 +2454,57 @@ async function resetStudentWorkspace() {
   showToast('已清场完毕，欢迎下一位小小导演！');
 }
 
-/* ================= 14. Init & Restore ================= */
+/* ================= 14. Offline Service Worker & Clean Init ================= */
+function updateOfflineBadge(text, ready = false) {
+  state.offlineReady = ready;
+  const el = document.getElementById('saveBadge');
+  if (el) el.textContent = text;
+  updateTeacherHealthView();
+}
+
+function registerOfflineSW() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) {
+    updateOfflineBadge('🌐 在线模式', false);
+    return;
+  }
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'SW_CACHE_READY') {
+      updateOfflineBadge('✅ 离线可用', true);
+    }
+  });
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    if (navigator.serviceWorker.controller || reg.active) {
+      updateOfflineBadge('✅ 离线可用', true);
+    } else {
+      updateOfflineBadge('⏳ 正在缓存素材...', false);
+    }
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'activated') updateOfflineBadge('✅ 离线可用', true);
+      });
+    });
+  }).catch(() => {
+    updateOfflineBadge('🌐 在线模式', false);
+  });
+}
+
 async function initApp() {
   initBackupVoices();
   probePreloadedVideos();
+  registerOfflineSW();
 
-  const saved = await dbGet('meta', 'project_v3');
-  if (saved) {
-    document.getElementById('movieTitleInput').value = saved.movieTitle || '';
-    document.getElementById('directorInput').value = saved.directorName || '';
-    state.bgmMode = (saved.bgmMode && CONFIG.BUILTIN_BGM[saved.bgmMode]) ? saved.bgmMode : 'none';
-    state.bgmVolLevel = CONFIG.BGM_VOL_MAP[saved.bgmVolLevel] ? saved.bgmVolLevel : 'low';
-
-    if (Array.isArray(saved.storyboard)) {
-      for (const it of saved.storyboard) {
-        if (!getClipById(it.clipId)) continue;
-        const recs = [], ais = [];
-        for (const r of (it.recs || [])) {
-          const rb = r.key ? await dbGet('blobs', r.key) : null;
-          if (rb) recs.push({ ...r, url: URL.createObjectURL(rb) });
-        }
-        for (const a of (it.ais || [])) {
-          const ab = a.key ? await dbGet('blobs', a.key) : null;
-          if (ab) ais.push({ ...a, url: URL.createObjectURL(ab) });
-        }
-        state.storyboard.push({
-          uid: it.uid || uid('sb'),
-          clipId: it.clipId,
-          recs,
-          ais,
-          sfxs: Array.isArray(it.sfxs) ? it.sfxs : []
-        });
-      }
-      state.selectedIndex = (saved.selectedIndex >= 0 && saved.selectedIndex < state.storyboard.length)
-        ? saved.selectedIndex : (state.storyboard.length ? 0 : -1);
-    }
-  }
+  // 每次打开页面默认清空上一位学生的分镜与录音，保持全新空白状态
+  await dbClearAll();
+  state.storyboard = [];
+  state.selectedIndex = -1;
+  state.bgmMode = 'none';
+  state.bgmVolLevel = 'low';
+  document.getElementById('movieTitleInput').value = '';
+  document.getElementById('directorInput').value = '';
 
   renderBgmControls(); renderLibrary(); renderStoryboard(); renderStageAndStudio();
-  if (saved && state.storyboard.length > 0) showToast('已自动恢复上次未完成的作品！');
 }
 
 initApp();

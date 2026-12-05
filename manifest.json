@@ -1,0 +1,10 @@
+{
+  "name": "AI声音魔法局 · 小小声音导演工作室",
+  "short_name": "AI声音魔法局",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#F4F9FF",
+  "theme_color": "#0EA5E9"
+}
