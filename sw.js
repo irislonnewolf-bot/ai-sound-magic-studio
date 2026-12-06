@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ai-sound-magic-studio-v5';
+const CACHE_NAME = 'ai-sound-magic-studio-v6';
 
 const PRECACHE_ASSETS = [
   './',

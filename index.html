@@ -64,10 +64,11 @@
       display: flex; align-items: center; justify-content: center; font-size: 20px;
     }
     .brand-title { font-size: 16px; font-weight: 800; line-height: 1.1; }
-    .brand-sub { font-size: 11px; color: var(--ink-muted); font-weight: 600; display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .brand-detail { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .brand-sub { font-size: 11px; color: var(--ink-muted); font-weight: 600; }
     .save-badge {
       font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px;
-      background: var(--mint-soft); color: #065F46;
+      background: var(--mint-soft); color: #065F46; white-space: nowrap;
     }
 
     .meta-inputs { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 185px; max-width: 300px; }
@@ -77,7 +78,7 @@
       padding: 0 8px; height: 36px; flex: 1; min-width: 80px;
     }
     .meta-field span { font-size: 11px; font-weight: 700; color: var(--ink-muted); margin-right: 5px; white-space: nowrap; }
-    .meta-field input { border: none; background: transparent; outline: none; width: 100%; font-size: 12px; font-weight: 700; color: var(--ink-dark); }
+    .meta-field input { border: none; background: transparent; outline: none; width: 100%; min-width: 0; font-size: 12px; font-weight: 700; color: var(--ink-dark); }
 
     /* Compact BGM Trigger + Popover */
     .bgm-wrap { display: flex; align-items: center; gap: 6px; position: relative; }
@@ -128,17 +129,11 @@
     .vol-pill.active { background: var(--ink-dark); color: #FFF; }
 
     .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .mission-pills { display: flex; align-items: center; gap: 4px; }
-    .m-pill {
-      font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 99px;
-      background: #F1F5F9; color: #64748B; border: 1.5px solid #E2E8F0; transition: all .2s;
-    }
-    .m-pill.done { background: var(--mint-soft); color: #065F46; border-color: #6EE7B7; }
 
     .btn-premiere {
       border: none; background: linear-gradient(135deg, #FF5A5F, #FF8A00); color: #FFF;
       height: 38px; padding: 0 16px; border-radius: 11px; font-size: 13px; font-weight: 800;
-      cursor: pointer; display: flex; align-items: center; gap: 5px;
+      cursor: pointer; display: flex; align-items: center; gap: 5px; white-space: nowrap;
       box-shadow: 0 3px 10px rgba(255, 90, 95, 0.3);
     }
     .btn-premiere:active { transform: scale(0.97); }
@@ -400,7 +395,7 @@
       box-shadow: var(--shadow-sm); padding: 6px 12px 8px; display: flex; flex-direction: column; gap: 6px;
     }
     .sb-header { display: flex; align-items: center; justify-content: space-between; }
-    .sb-slots { display: grid; grid-template-columns: 1fr 1fr 1fr 0.9fr; gap: 10px; height: 80px; }
+    .sb-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; height: 80px; }
     .sb-slot {
       border: 2px dashed #CBD5E1; border-radius: 12px; background: #F8FAFC;
       display: flex; align-items: center; justify-content: center; padding: 5px 7px; cursor: pointer; min-width: 0; position: relative;
@@ -484,9 +479,66 @@
     .toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.94); color: #FFF; padding: 9px 18px; border-radius: 10px; font-size: 12px; font-weight: 700; z-index: 2000; display: none; text-align: center; max-width: 85vw; }
     .toast.show { display: block; }
 
-    @media (max-width: 1024px) {
+    @media (max-width: 1280px) {
+      .brand-sub, .save-badge[data-ready="true"] { display: none; }
+    }
+
+    @media (min-width: 1024px) and (max-width: 1280px) {
+      .app-shell {
+        width: 100%;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        gap: 6px;
+        padding: 6px 8px;
+      }
+      .top-bar { flex-wrap: nowrap; padding: 4px 8px; gap: 6px; }
+      .brand { gap: 6px; }
+      .brand-icon { width: 32px; height: 32px; font-size: 18px; }
+      .brand-title { white-space: nowrap; }
+      .meta-inputs { gap: 4px; min-width: 0; max-width: 290px; }
+      .meta-field { padding: 0 5px; height: 34px; min-width: 0; }
+      .meta-field span { margin-right: 4px; }
+      .bgm-wrap, .top-actions { gap: 5px; }
+      .bgm-trigger { height: 34px; padding: 0 7px; }
+      .bgm-bar { padding: 2px 3px; gap: 2px; }
+      .bgm-label { margin: 0 2px; }
+      .vol-pill { padding: 5px 6px; }
+      .btn-premiere { height: 36px; padding: 0 10px; }
+
+      .workspace {
+        grid-template-columns: minmax(0, 24fr) minmax(0, 48fr) minmax(0, 28fr);
+        gap: 6px;
+      }
+      .panel-header, .stage-top-bar { padding: 6px 8px; gap: 4px; }
+      .panel-header .badge-count { padding-inline: 6px; white-space: nowrap; }
+      .clip-lib-body { padding: 6px; }
+      .clip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+      .clip-card { border-radius: 9px; }
+      .lib-footer { padding: 5px 8px; white-space: nowrap; }
+
+      .track-dock { padding: 5px 8px 6px; gap: 4px; }
+      .track-row, .track-ruler-row { grid-template-columns: 66px minmax(0, 1fr); gap: 6px; }
+      .stage-controls { padding: 5px 8px; gap: 5px; }
+      .btn-stage-play, .btn-stage-all { padding-inline: 8px; }
+      .stage-status-tag { min-width: 56px; white-space: nowrap; }
+
+      .studio-body { min-height: 0; padding: 6px; gap: 6px; }
+      .sound-card { flex-shrink: 0; padding: 6px; }
+      .sound-card-hdr { margin-bottom: 4px; }
+      .backup-toggle, .audio-list, .sfx-chip-list, .drag-tip-inline { margin-top: 4px; }
+      .sfx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+      .sfx-btn { min-height: 46px; justify-content: center; padding: 3px 2px; }
+
+      .storyboard-panel { padding: 4px 8px 5px; gap: 4px; }
+      .sb-slots { height: 64px; gap: 6px; }
+      .sb-slot { padding: 3px 5px; border-radius: 9px; }
+      .sb-slot.filled { gap: 5px; }
+      .sb-thumb { width: clamp(48px, 5vw, 64px); height: 40px; }
+      .sb-info { gap: 2px; }
+      .sb-act-btn { padding: 0; }
+    }
+
+    @media (max-width: 1023px) {
       .workspace { grid-template-columns: 226px 1fr 258px; }
-      .mission-pills { display: none; }
       .sb-slots { height: 74px; }
       .sb-thumb { width: 54px; height: 42px; }
     }
@@ -500,7 +552,10 @@
       <div class="brand-icon">🎬</div>
       <div>
         <div class="brand-title">AI声音魔法局</div>
-        <div class="brand-sub">小小声音导演工作室 <span class="save-badge" id="saveBadge">⏳ 检测离线缓存...</span></div>
+        <div class="brand-detail">
+          <span class="brand-sub">小小声音导演工作室</span>
+          <span class="save-badge" id="saveBadge">⏳ 检测离线缓存...</span>
+        </div>
       </div>
     </div>
 
@@ -537,11 +592,6 @@
     </div>
 
     <div class="top-actions">
-      <div class="mission-pills">
-        <span class="m-pill" id="pillAi">🤖 AI音</span>
-        <span class="m-pill" id="pillRec">🎙️ 我配音</span>
-        <span class="m-pill" id="pillBgm">🎵 配乐</span>
-      </div>
       <button class="btn-premiere" id="btnOpenPremiere">🍿 影院首映</button>
       <button class="btn-teacher-gear" id="btnTeacherGear" type="button" title="教师维护：长按 1.5 秒打开" aria-label="教师维护（长按 1.5 秒）">⚙️</button>
     </div>
@@ -557,7 +607,7 @@
       <div class="clip-lib-body">
         <div class="clip-grid" id="clipGrid"></div>
       </div>
-      <div class="lib-footer">💡 看画面自由挑选 <strong>3 个镜头</strong>（可再加 1 个选做镜），按你喜欢的顺序编出专属故事！</div>
+      <div class="lib-footer">点击挑选 3–4 个镜头排故事</div>
     </section>
 
     <!-- Center: Preview Stage + Multi-Clip Draggable Tracks -->
@@ -1181,7 +1231,7 @@ function renderBgmControls() {
     btn.onclick = async () => {
       state.bgmMode = key;
       await saveProjectMeta();
-      renderBgmControls(); renderTracks(); updateMissionPills();
+      renderBgmControls(); renderTracks();
       ensureAudioContext();
       startBgm(key, false);
       clearTimeout(window._bgmPreviewT);
@@ -1203,7 +1253,7 @@ document.getElementById('btnBgmNone').onclick = async () => {
   state.bgmMode = 'none';
   stopBgm();
   await saveProjectMeta();
-  renderBgmControls(); renderTracks(); updateMissionPills();
+  renderBgmControls(); renderTracks();
   document.getElementById('bgmPopover').classList.remove('open');
 };
 document.getElementById('btnBgmDone').onclick = () => {
@@ -1220,15 +1270,6 @@ document.addEventListener('click', (e) => {
 });
 
 /* ================= 7. Render Functions ================= */
-function updateMissionPills() {
-  const hasAi  = state.storyboard.some(it => (it.ais  || []).length > 0);
-  const hasRec = state.storyboard.some(it => (it.recs || []).length > 0);
-  const hasBgm = state.bgmMode !== 'none';
-  document.getElementById('pillAi').classList.toggle('done', hasAi);
-  document.getElementById('pillRec').classList.toggle('done', hasRec);
-  document.getElementById('pillBgm').classList.toggle('done', hasBgm);
-}
-
 function renderLibrary() {
   const grid = document.getElementById('clipGrid');
   grid.innerHTML = '';
@@ -1398,7 +1439,6 @@ function renderStoryboard(playingIdx = -1) {
   container.innerHTML = '';
   const n = state.storyboard.length;
   document.getElementById('sbCountBadge').textContent = n <= 3 ? `已选 ${n} / 3 镜` : `已选 4 镜（含选做加镜）`;
-  updateMissionPills();
   document.getElementById('btnPreviewAll').disabled = n === 0;
 
   for (let i = 0; i < CONFIG.MAX_STORYBOARD_SLOTS; i++) {
@@ -1547,7 +1587,7 @@ function renderStudioOnly() {
 
     <div class="sound-card">
       <div class="sound-card-hdr">
-        <div class="sound-card-title">🤖 导入 AI 配音（MP3 / WAV）</div>
+        <div class="sound-card-title">🤖 导入 AI 配音</div>
         <span class="cap-tag ${aiFull ? 'full' : ''}">${item.ais.length} / ${CONFIG.MAX_AI_PER_SLOT}</span>
       </div>
       <button class="btn-big btn-import" id="btnImportAiVoice" ${aiFull ? 'disabled' : ''}>
@@ -1560,12 +1600,12 @@ function renderStudioOnly() {
 
     <div class="sound-card">
       <div class="sound-card-hdr">
-        <div class="sound-card-title">⚡ 魔法音效（点击即添加并试听）</div>
+        <div class="sound-card-title">⚡ 魔法音效</div>
         <span class="cap-tag ${sfxFull ? 'full' : ''}">${item.sfxs.length} / ${CONFIG.MAX_SFX_PER_SLOT}</span>
       </div>
       <div class="sfx-grid">${sfxButtonsHtml}</div>
       ${sfxChipsHtml ? `<div class="sfx-chip-list">${sfxChipsHtml}</div>` : ''}
-      <div class="drag-tip-inline">👆 在中间大银幕下方，左右拖动彩色声音块就能自由调时间！</div>
+      <div class="drag-tip-inline">👆 拖动音轨上的声音块，对齐画面</div>
     </div>`;
 
   // Bind Live Voice buttons
@@ -2465,7 +2505,10 @@ async function resetStudentWorkspace() {
 function updateOfflineBadge(text, ready = false) {
   state.offlineReady = ready;
   const el = document.getElementById('saveBadge');
-  if (el) el.textContent = text;
+  if (el) {
+    el.textContent = text;
+    el.dataset.ready = String(ready);
+  }
   updateTeacherHealthView();
 }
 
