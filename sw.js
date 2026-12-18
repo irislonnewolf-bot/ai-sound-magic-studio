@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ai-sound-magic-studio-v6';
+const CACHE_NAME = 'ai-sound-magic-studio-v7';
 
 const PRECACHE_ASSETS = [
   './',
@@ -61,7 +61,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then(async (keys) => {
-      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      const oldCaches = keys.filter(k => k.startsWith('ai-sound-magic-studio-v') && k !== CACHE_NAME);
+      await Promise.all(oldCaches.map(k => caches.delete(k)));
       await self.clients.claim();
       const clients = await self.clients.matchAll({ includeUncontrolled: true });
       clients.forEach((c) => c.postMessage({ type: 'SW_CACHE_READY' }));

@@ -956,14 +956,18 @@ const state = {
 let audioCtx = null, bgmGainNode = null, bgmTimer = null, bgmAudioEl = null, bgmStepIdx = 0;
 
 function ensureAudioContext() {
-  if (!audioCtx) {
+  if (!audioCtx || audioCtx.state === 'closed') {
     const AC = window.AudioContext || window.webkitAudioContext;
-    audioCtx = new AC();
+    if (!AC) return null;
+    try { audioCtx = new AC(); }
+    catch (err) { console.warn('无法初始化 Web Audio', err); return null; }
     bgmGainNode = audioCtx.createGain();
     bgmGainNode.gain.value = CONFIG.BGM_VOL_MAP[state.bgmVolLevel].normal;
     bgmGainNode.connect(audioCtx.destination);
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+    audioCtx.resume().catch(err => console.warn('无法恢复 Web Audio', err));
+  }
   return audioCtx;
 }
 
@@ -988,6 +992,7 @@ function stopBgm() {
 
 function startSynthBgm(mode, ducked) {
   const ctx = ensureAudioContext();
+  if (!ctx) return;
   setBgmDucked(ducked);
   const patterns = {
     happy:   { tempo: 320, wave: 'triangle', notes: [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.00, 783.99] },
@@ -1038,7 +1043,9 @@ function startBgm(mode, ducked = false) {
 }
 
 function playSynthSfx(sfxId) {
-  const ctx = ensureAudioContext(), now = ctx.currentTime;
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
   const makeNoise = (dur, filterType, freq, vol = 0.25) => {
     const bufSize = Math.floor(ctx.sampleRate * dur);
     const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
@@ -1098,9 +1105,9 @@ function playSfx(sfxId) {
   const item = CONFIG.PRESET_SFX.find(x => x.id === sfxId);
   if (item && item.src) {
     const a = new Audio(item.src);
-    activePlaybackHandles.audios.push(a);
-    a.onerror = () => playSynthSfx(sfxId);
-    a.play().catch(() => playSynthSfx(sfxId));
+    const playback = activePlaybackHandles;
+    playback.audios.push(a);
+    a.play().catch(() => { if (!playback.cancelled) playSynthSfx(sfxId); });
     return;
   }
   playSynthSfx(sfxId);
@@ -1139,6 +1146,8 @@ function uid(prefix = 'id') {
 
 function showToast(msg, duration = 2600) {
   const el = document.getElementById('toast');
+  const container = document.fullscreenElement || document.body;
+  if (el.parentElement !== container) container.appendChild(el);
   el.textContent = msg; el.classList.add('show');
   clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), duration);
 }
@@ -1193,7 +1202,8 @@ function probePreloadedVideos() {
   state.clips.forEach(clip => {
     const v = document.createElement('video');
     v.preload = 'metadata';
-    v.src = clip.src;
+    // 首次安装离线缓存时，避免同一视频的探测请求和后续分段播放跨越两种响应来源。
+    v.src = navigator.serviceWorker?.controller ? clip.src : clip.src + '?metadata';
     v.onloadedmetadata = () => {
       clip.videoReady = true;
       if (isFinite(v.duration) && v.duration > 0.5) clip.duration = Math.round(v.duration * 10) / 10;
@@ -1499,7 +1509,7 @@ function showStageVisualForClip(clip, videoEl, fallbackEl, imgEl, emojiEl, title
   fallbackEl.classList.remove('show');
   if (clip.videoReady) {
     videoEl.style.display = 'block';
-    if (videoEl.getAttribute('data-clip-id') !== clip.id) {
+    if (videoEl.error || videoEl.getAttribute('data-clip-id') !== clip.id) {
       videoEl.src = clip.src;
       videoEl.setAttribute('data-clip-id', clip.id);
       videoEl.load();
@@ -1824,16 +1834,21 @@ async function removeStoryboardItem(idx) {
 
 /* ================= 9. Fixed Watch-and-Record Microphone Engine ================= */
 let mediaRecorder = null, recChunks = [], recStream = null, recAutoStopTimer = null, recTickTimer = null;
-let micAnalyser = null, micMeterRaf = null;
+let micContext = null, micSource = null, micAnalyser = null, micMeterRaf = null;
+let recordingSaved = Promise.resolve();
 
 function startLiveMicMeter(stream, barEl) {
   stopLiveMicMeter();
   try {
-    const ctx = ensureAudioContext();
-    const src = ctx.createMediaStreamSource(stream);
-    micAnalyser = ctx.createAnalyser();
+    // 录音设备切换时音量表可能被系统中断，不与放映共用音频上下文。
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    micContext = new AC();
+    micContext.resume().catch(err => console.warn('录音音量表未启动', err));
+    micSource = micContext.createMediaStreamSource(stream);
+    micAnalyser = micContext.createAnalyser();
     micAnalyser.fftSize = 256;
-    src.connect(micAnalyser);
+    micSource.connect(micAnalyser);
     const data = new Uint8Array(micAnalyser.frequencyBinCount);
     const loop = () => {
       if (!micAnalyser) return;
@@ -1846,11 +1861,19 @@ function startLiveMicMeter(stream, barEl) {
       micMeterRaf = requestAnimationFrame(loop);
     };
     micMeterRaf = requestAnimationFrame(loop);
-  } catch (_) {}
+  } catch (err) {
+    stopLiveMicMeter();
+    console.warn('录音音量表不可用', err);
+  }
 }
 
 function stopLiveMicMeter() {
   if (micMeterRaf) { cancelAnimationFrame(micMeterRaf); micMeterRaf = null; }
+  micSource?.disconnect();
+  micAnalyser?.disconnect();
+  if (micContext && micContext.state !== 'closed') micContext.close().catch(() => {});
+  micContext = null;
+  micSource = null;
   micAnalyser = null;
 }
 
@@ -1890,7 +1913,7 @@ async function toggleRecordingForCurrentSlot() {
   }
 
   stopPreviewPlayback();
-  ensureAudioContext();
+  if (tempAudioEl) tempAudioEl.pause();
 
   const btnRec = document.getElementById('btnRecordVoice');
   state.isRequestingMic = true;
@@ -1922,16 +1945,17 @@ async function toggleRecordingForCurrentSlot() {
         recBannerText = document.getElementById('recBannerText'),
         liveMicFill = document.getElementById('liveMicFill');
 
+  const countdownStream = recStream;
   state.isCountdown = true;
   if (btnRec) { btnRec.classList.add('recording'); btnRec.textContent = '⏳ 倒计时准备中... (点此取消)'; }
   overlay.classList.add('show');
 
   for (const n of [3, 2, 1]) {
-    if (!state.isCountdown) { overlay.classList.remove('show'); cleanupRecStream(); renderStageAndStudio(); return; }
+    if (!state.isCountdown || recStream !== countdownStream) return;
     numEl.textContent = n;
     await new Promise(r => setTimeout(r, 650));
   }
-  if (!state.isCountdown) { overlay.classList.remove('show'); cleanupRecStream(); renderStageAndStudio(); return; }
+  if (!state.isCountdown || recStream !== countdownStream) return;
 
   overlay.classList.remove('show');
   state.isCountdown = false;
@@ -1951,6 +1975,8 @@ async function toggleRecordingForCurrentSlot() {
   }
 
   const recStartTime = Date.now();
+  let finishSaving;
+  recordingSaved = new Promise(resolve => { finishSaving = resolve; });
   mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
 
   mediaRecorder.onstop = async () => {
@@ -1962,28 +1988,44 @@ async function toggleRecordingForCurrentSlot() {
 
     const finalMime = mediaRecorder.mimeType || chosenMime || 'audio/webm';
     const blob = new Blob(recChunks, { type: finalMime });
+    const measuredDur = Math.max(0.5, Math.round((Date.now() - recStartTime) / 100) / 10);
 
-    if (blob.size > 200) {
+    try {
+      if (blob.size <= 200) {
+        showToast('没有录到有效声音，请靠近麦克风再试一次！', 3200);
+        return;
+      }
       const recId = uid('rec');
       const recKey = 'blob_' + recId;
-      await dbPut('blobs', recKey, blob);
       const url = URL.createObjectURL(blob);
-      const measuredDur = Math.max(0.5, Math.round(((Date.now() - recStartTime) / 1000) * 10) / 10);
       const totalSec = getSlotTimelineDur(item);
       const refList = item.recs.length > 0 ? item.recs : item.ais;
       const offset = computeSmartOffset(refList, totalSec, measuredDur, 0);
       item.recs.push({ id: recId, key: recKey, url, dur: measuredDur, offset });
+      await dbPut('blobs', recKey, blob);
       await saveProjectMeta();
       showToast(`录音完成（${measuredDur.toFixed(1)}秒），可在轨道上左右拖动位置！`);
-    } else {
-      showToast('没有录到有效声音，请靠近麦克风再试一次！', 3200);
+    } catch (err) {
+      console.warn('保存录音失败', err);
+      showToast('录音保存失败，请检查平板可用空间。');
+    } finally {
+      state.isRecording = false;
+      finishSaving();
+      renderStoryboard(); renderStageAndStudio();
     }
-
-    state.isRecording = false;
-    renderStoryboard(); renderStageAndStudio();
   };
 
-  try { mediaRecorder.start(200); } catch (_) { mediaRecorder.start(); }
+  try {
+    mediaRecorder.start();
+  } catch (err) {
+    console.warn('启动录音失败', err);
+    state.isRecording = false;
+    finishSaving();
+    cleanupRecStream();
+    renderStageAndStudio();
+    showToast('无法启动录音，请重试或导入配音。');
+    return;
+  }
 
   recBanner.classList.add('show');
   startLiveMicMeter(recStream, liveMicFill);
@@ -2005,6 +2047,7 @@ async function toggleRecordingForCurrentSlot() {
 }
 
 function stopRecordingNow() {
+  if (state.isRecording && mediaRecorder?.state === 'inactive') return;
   clearTimeout(recAutoStopTimer); clearInterval(recTickTimer);
   stopLiveMicMeter();
   if (state.isCountdown) {
@@ -2014,7 +2057,6 @@ function stopRecordingNow() {
     return;
   }
   if (mediaRecorder && mediaRecorder.state === 'recording') {
-    try { mediaRecorder.requestData(); } catch (_) {}
     mediaRecorder.stop();
   } else {
     state.isRecording = false;
@@ -2029,66 +2071,129 @@ function cleanupRecStream() {
 
 /* ================= 10. Multi-Clip Multi-Track Synced Playback Engine ================= */
 const audioBufferCache = new Map();
-async function getDecodedBuffer(url) {
-  if (!url) return null;
-  if (audioBufferCache.has(url)) return audioBufferCache.get(url);
+const silentVoiceUrl = createSynthToneBlob([0]).url;
+
+async function waitAtMost(promise, ms) {
+  let timer;
   try {
-    const ctx = ensureAudioContext();
-    const arr = await (await fetch(url)).arrayBuffer();
-    const buf = await ctx.decodeAudioData(arr);
-    audioBufferCache.set(url, buf);
-    return buf;
-  } catch (e) { return null; }
+    return await Promise.race([
+      promise,
+      new Promise(resolve => { timer = setTimeout(resolve, ms); })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-async function predecodeItemAudios(item) {
-  const tasks = [];
-  (item.recs || []).forEach(r => { if (r.url) tasks.push(getDecodedBuffer(r.url)); });
-  (item.ais  || []).forEach(a => { if (a.url) tasks.push(getDecodedBuffer(a.url)); });
-  await Promise.all(tasks);
+function createPlaybackHandles() {
+  return { players: [], audios: [], cancelled: false, finishStep: null };
 }
 
-async function scheduleAudioAtOffset(url, offsetSec, maxEndSec = null) {
-  if (!url || activePlaybackHandles.cancelled) return;
-  const safeOffset = Math.max(0, offsetSec || 0);
-  if (maxEndSec !== null && safeOffset >= maxEndSec) return;
-  const maxPlayDur = maxEndSec !== null ? Math.max(0.05, maxEndSec - safeOffset) : null;
-  const delayMs = safeOffset * 1000;
-  const buf = await getDecodedBuffer(url);
-  if (activePlaybackHandles.cancelled) return;
+let activePlaybackHandles = createPlaybackHandles();
 
-  if (buf) {
-    const ctx = ensureAudioContext();
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(ctx.destination);
-    activePlaybackHandles.sources.push(src);
-    if (maxPlayDur !== null) src.start(ctx.currentTime + safeOffset, 0, maxPlayDur);
-    else src.start(ctx.currentTime + safeOffset);
-    return;
+function clearPlaybackHandles() {
+  const playback = activePlaybackHandles;
+  playback.cancelled = true;
+  playback.finishStep?.();
+  for (const audio of [...playback.players, ...playback.audios]) {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+  activePlaybackHandles = createPlaybackHandles();
+}
+
+function beginPlayback(items) {
+  clearPlaybackHandles();
+  if (tempAudioEl) tempAudioEl.pause();
+  const playback = activePlaybackHandles;
+  // 在点击事件内启用备用 Web Audio，并用无声 WAV 预启用同镜所需的播放器。
+  // 整场复用这些元素，避免片头或切镜后才首次申请有声播放。
+  ensureAudioContext();
+  const count = Math.max(0, ...items.map(item => item.recs.length + item.ais.length));
+  const warmups = [];
+  for (let i = 0; i < count; i++) {
+    const player = new Audio(silentVoiceUrl);
+    player.preload = 'auto';
+    playback.players.push(player);
+    const started = player.play().catch(err => {
+      if (!playback.cancelled && err.name !== 'AbortError') console.warn('播放器预启动失败', err);
+    });
+    warmups.push(started);
+  }
+  playback.ready = waitAtMost(Promise.all(warmups), 200);
+  return playback;
+}
+
+async function getDecodedBuffer(ctx, url) {
+  if (audioBufferCache.has(url)) return audioBufferCache.get(url);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('无法读取配音');
+  const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+  audioBufferCache.set(url, buffer);
+  return buffer;
+}
+
+// 每段人声优先使用和背景音乐相同的原生播放器。仅在失败或进度停滞时切换，避免双声。
+function scheduleVoice(track, player, clipStart, totalSec) {
+  const offset = Math.max(0, track.offset || 0);
+  const elapsed = () => (performance.now() - clipStart) / 1000;
+  let stopped = false;
+  let usingBackup = false;
+  let source = null;
+  let watchdog = null;
+  let lastTime = 0;
+
+  async function useBackup(reason) {
+    if (stopped || usingBackup || player.ended) return;
+    usingBackup = true;
+    clearInterval(watchdog);
+    player.pause();
+    console.warn('原生配音播放异常，切换 Web Audio', reason);
+    try {
+      const ctx = ensureAudioContext();
+      if (!ctx) throw new Error('浏览器不支持 Web Audio');
+      const buffer = await waitAtMost(getDecodedBuffer(ctx, track.url), 1500);
+      if (stopped) return;
+      if (!buffer) throw new Error('配音解码超时');
+      if (ctx.state !== 'running') {
+        await waitAtMost(ctx.resume(), 400);
+      }
+      if (stopped) return;
+      if (ctx.state !== 'running') throw new Error('音频通道未恢复');
+      const now = elapsed();
+      const position = Math.max(0, now - offset);
+      if (now >= totalSec || position >= buffer.duration) return;
+      source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(ctx.currentTime, position, totalSec - now);
+    } catch (err) {
+      if (stopped) return;
+      console.warn('配音播放失败', err);
+      showToast('有一段配音无法播放，请停止后重试或重新导入该段声音。', 3600);
+    }
   }
 
-  const tid = setTimeout(() => {
-    if (activePlaybackHandles.cancelled) return;
-    const a = new Audio(url);
-    activePlaybackHandles.audios.push(a);
-    a.play().catch(() => {});
-    if (maxPlayDur !== null) {
-      const stopTid = setTimeout(() => { try { a.pause(); a.currentTime = 0; } catch (_) {} }, maxPlayDur * 1000);
-      activePlaybackHandles.timers.push(stopTid);
-    }
-  }, delayMs);
-  activePlaybackHandles.timers.push(tid);
-}
+  const timer = setTimeout(() => {
+    if (stopped || elapsed() >= totalSec) return;
+    player.onerror = () => useBackup(player.error);
+    player.play().catch(useBackup);
+    watchdog = setInterval(() => {
+      if (player.ended) { clearInterval(watchdog); return; }
+      if (player.currentTime <= lastTime) useBackup('播放器进度停滞');
+      lastTime = player.currentTime;
+    }, 400);
+  }, Math.max(0, (offset - elapsed()) * 1000));
 
-let activePlaybackHandles = { timers: [], audios: [], sources: [], raf: null, cancelled: false };
-function clearPlaybackHandles() {
-  activePlaybackHandles.cancelled = true;
-  activePlaybackHandles.timers.forEach(id => clearTimeout(id));
-  activePlaybackHandles.audios.forEach(a => { try { a.pause(); a.currentTime = 0; } catch (_) {} });
-  activePlaybackHandles.sources.forEach(s => { try { s.stop(); } catch (_) {} });
-  if (activePlaybackHandles.raf) cancelAnimationFrame(activePlaybackHandles.raf);
-  activePlaybackHandles = { timers: [], audios: [], sources: [], raf: null, cancelled: false };
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    clearInterval(watchdog);
+    player.onerror = null;
+    player.pause();
+    if (source) { source.stop(); source.disconnect(); }
+  };
 }
 
 function stopPreviewPlayback() {
@@ -2108,41 +2213,65 @@ function stopPreviewPlayback() {
 }
 
 async function playOneStoryboardClip(item, videoEl, fbEls, onProgress) {
+  const playback = activePlaybackHandles;
+  await playback.ready;
+  if (playback.cancelled) return;
   const clip = getClipById(item.clipId);
-  const hasVoice = (item.recs.length > 0 || item.ais.length > 0);
-  setBgmDucked(hasVoice);
+  const tracks = [...item.recs, ...item.ais].filter(track => track.url);
+  setBgmDucked(tracks.length > 0);
   const totalSec = getSlotTimelineDur(item);
   const totalMs = totalSec * 1000;
+  tracks.forEach((track, i) => {
+    // 整片播放时，后续镜头可能刚完成音频导入。
+    if (!playback.players[i]) playback.players[i] = new Audio();
+    const player = playback.players[i];
+    player.pause();
+    player.src = track.url;
+    player.load();
+  });
 
   showStageVisualForClip(clip, videoEl, fbEls.fb, fbEls.img, fbEls.emoji, fbEls.title);
   if (clip.videoReady) {
     videoEl.muted = true;
     videoEl.currentTime = 0;
-    try { await videoEl.play(); } catch (_) {}
+    // 部分平板读视频失败时 play() 一直挂起，仍需按镜头时间播放声音。
+    try {
+      await waitAtMost(videoEl.play(), 1800);
+    } catch (err) {
+      if (!playback.cancelled) console.warn('视频启动失败', err);
+    }
   }
-  if (activePlaybackHandles.cancelled) return;
+  if (playback.cancelled) return;
 
-  item.recs.forEach(r => { if (r.url) scheduleAudioAtOffset(r.url, r.offset || 0, totalSec); });
-  item.ais.forEach(a =>  { if (a.url) scheduleAudioAtOffset(a.url, a.offset || 0, totalSec); });
-  item.sfxs.forEach(s => {
-    const sfxSec = Math.max(0, typeof s.offset === 'number' ? s.offset : 0.2);
-    if (sfxSec >= totalSec) return;
-    activePlaybackHandles.timers.push(setTimeout(() => {
-      if (!activePlaybackHandles.cancelled) playSfx(s.sfxId);
-    }, sfxSec * 1000));
-  });
+  const startTs = performance.now();
+  const stopVoices = tracks.map((track, i) =>
+    scheduleVoice(track, playback.players[i], startTs, totalSec)
+  );
+  const sfxTimers = [];
+  for (const s of item.sfxs) {
+    const offset = Math.max(0, typeof s.offset === 'number' ? s.offset : 0.2);
+    if (offset < totalSec) sfxTimers.push(setTimeout(() => playSfx(s.sfxId), offset * 1000));
+  }
 
   return new Promise(resolve => {
-    const startTs = performance.now();
+    let raf;
+    const finish = () => {
+      cancelAnimationFrame(raf);
+      stopVoices.forEach(stop => stop());
+      sfxTimers.forEach(id => clearTimeout(id));
+      videoEl.pause();
+      playback.finishStep = null;
+      resolve();
+    };
+    playback.finishStep = finish;
     const tick = () => {
-      if (activePlaybackHandles.cancelled) { resolve(); return; }
       const elapsed = performance.now() - startTs;
       const pct = Math.min(100, (elapsed / totalMs) * 100);
       if (onProgress) onProgress(pct, elapsed / 1000, totalSec);
-      if (elapsed >= totalMs) { videoEl.pause(); resolve(); }
-      else activePlaybackHandles.raf = requestAnimationFrame(tick);
+      if (elapsed >= totalMs) finish();
+      else raf = requestAnimationFrame(tick);
     };
-    activePlaybackHandles.raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
   });
 }
 
@@ -2163,16 +2292,19 @@ function getTheaterFbEls() {
   };
 }
 
+function readyForPreview() {
+  if (!state.isRecording && !state.isCountdown && !state.isRequestingMic) return true;
+  showToast('请等录音结束后再播放。');
+  return false;
+}
+
 document.getElementById('btnPreviewPlay').onclick = async () => {
   if (state.isPreviewPlaying || state.isAllPlaying) { stopPreviewPlayback(); return; }
-  if (state.selectedIndex < 0) return;
-  ensureAudioContext(); clearPlaybackHandles();
+  if (state.selectedIndex < 0 || !readyForPreview()) return;
+  const item = state.storyboard[state.selectedIndex];
+  const playback = beginPlayback([item]);
   state.isPreviewPlaying = true;
   document.getElementById('btnPreviewPlay').textContent = '⏹ 停止试看';
-
-  const item = state.storyboard[state.selectedIndex];
-  await predecodeItemAudios(item);
-  if (activePlaybackHandles.cancelled) return;
 
   startBgm(state.bgmMode, item.recs.length > 0 || item.ais.length > 0);
   await playOneStoryboardClip(item, document.getElementById('previewVideo'), getPreviewFbEls(), (pct, cur, tot) => {
@@ -2180,25 +2312,22 @@ document.getElementById('btnPreviewPlay').onclick = async () => {
     document.getElementById('previewTimeTag').textContent = `${cur.toFixed(1)}s / ${tot.toFixed(1)}s`;
     updateTrackPlayheads(pct, true);
   });
-  if (!activePlaybackHandles.cancelled) stopPreviewPlayback();
+  if (!playback.cancelled) stopPreviewPlayback();
 };
 
 document.getElementById('btnPreviewAll').onclick = async () => {
   if (state.isAllPlaying || state.isPreviewPlaying) { stopPreviewPlayback(); return; }
-  if (!state.storyboard.length) return;
-  ensureAudioContext(); clearPlaybackHandles();
+  if (!state.storyboard.length || !readyForPreview()) return;
+  const playback = beginPlayback(state.storyboard);
   state.isAllPlaying = true;
   const btnAll = document.getElementById('btnPreviewAll');
   btnAll.textContent = '⏹ 停止全片';
   btnAll.classList.add('playing');
 
-  await Promise.all(state.storyboard.map(it => predecodeItemAudios(it)));
-  if (activePlaybackHandles.cancelled) return;
-
   startBgm(state.bgmMode, false);
   const stageLabel = document.getElementById('stageClipLabel');
   for (let i = 0; i < state.storyboard.length; i++) {
-    if (activePlaybackHandles.cancelled) return;
+    if (playback.cancelled) return;
     state.selectedIndex = i;
     renderStoryboard(i);
     renderTracks();
@@ -2210,7 +2339,7 @@ document.getElementById('btnPreviewAll').onclick = async () => {
       updateTrackPlayheads(pct, true);
     });
   }
-  if (!activePlaybackHandles.cancelled) {
+  if (!playback.cancelled) {
     stopPreviewPlayback();
     renderStageAndStudio();
   }
@@ -2219,7 +2348,6 @@ document.getElementById('btnPreviewAll').onclick = async () => {
 /* ================= 11. Fullscreen Theater Premiere ================= */
 function openTheaterModalNow() {
   stopPreviewPlayback();
-  if (state.isRecording || state.isCountdown) stopRecordingNow();
 
   const title = (document.getElementById('movieTitleInput').value || '').trim() || '我的神奇小电影';
   const director = (document.getElementById('directorInput').value || '').trim() || '小小声音导演';
@@ -2237,7 +2365,12 @@ function openTheaterModalNow() {
   document.getElementById('btnStartScreening').textContent = '🎬 开始放映（隐藏按钮）';
 }
 
-document.getElementById('btnOpenPremiere').onclick = () => {
+document.getElementById('btnOpenPremiere').onclick = async () => {
+  if (state.isRecording) {
+    stopRecordingNow();
+    await recordingSaved;
+  }
+  if (!readyForPreview()) return;
   if (!state.storyboard.length) {
     showToast('请先从左侧至少选 1 个故事镜头放到下方分镜里！');
     return;
@@ -2270,8 +2403,9 @@ document.getElementById('btnExitTheater').onclick = () => {
 };
 
 document.getElementById('btnStartScreening').onclick = async () => {
-  ensureAudioContext(); clearPlaybackHandles(); state.isScreening = true;
-  await Promise.all(state.storyboard.map(it => predecodeItemAudios(it)));
+  if (state.isScreening) return;
+  const playback = beginPlayback(state.storyboard);
+  state.isScreening = true;
 
   const modal = document.getElementById('theaterModal');
   if (modal.requestFullscreen) modal.requestFullscreen().catch(() => {});
@@ -2287,25 +2421,37 @@ document.getElementById('btnStartScreening').onclick = async () => {
   startBgm(state.bgmMode, false);
 
   openSlate.classList.add('show');
-  await waitMs(2200); if (activePlaybackHandles.cancelled) return;
+  await waitMs(2200); if (playback.cancelled) return;
   openSlate.classList.remove('show');
 
   for (let i = 0; i < state.storyboard.length; i++) {
-    if (activePlaybackHandles.cancelled) return;
+    if (playback.cancelled) return;
     await playOneStoryboardClip(state.storyboard[i], tv, getTheaterFbEls(), null);
   }
-  if (activePlaybackHandles.cancelled) return;
+  if (playback.cancelled) return;
 
   tv.style.display = 'none'; tfb.classList.remove('show');
   setBgmDucked(false); endSlate.classList.add('show');
-  await waitMs(2600); if (activePlaybackHandles.cancelled) return;
+  await waitMs(2600); if (playback.cancelled) return;
 
+  clearPlaybackHandles();
   stopBgm(); state.isScreening = false;
   endSlate.classList.remove('show'); ui.classList.remove('hidden');
   document.getElementById('btnStartScreening').textContent = '🔁 再放映一遍';
 };
 
-function waitMs(ms) { return new Promise(r => activePlaybackHandles.timers.push(setTimeout(r, ms))); }
+function waitMs(ms) {
+  const playback = activePlaybackHandles;
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      playback.finishStep = null;
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    playback.finishStep = finish;
+  });
+}
 
 let lastStageTap = 0;
 document.getElementById('theaterStage').addEventListener('click', () => {
